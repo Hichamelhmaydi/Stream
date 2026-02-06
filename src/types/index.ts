@@ -4,45 +4,33 @@ export type User = {
   email: string;
   password: string;
   createdAt: Date;
+  watchlist: string[]; 
+  watchHistory: WatchHistory[];
 };
 
-export type VideoType = 'FILM' | 'SERIE' | 'DOCUMENTAIRE';
+export type VideoType = 'movie' | 'tv' | 'documentary';
 
 export type Video = {
-  id: string;
+  id: number;
   title: string;
   description: string;
   thumbnailUrl: string;
-  trailerUrl: string;
-  duration: number; 
+  backdropUrl: string;
+  trailerUrl: string | null;
+  duration: number;
   releaseYear: number;
   type: VideoType;
-  category: string;
+  genres: string[];
   rating: number;
   director: string;
   cast: string[];
-  views?: number;
-};
-
-export type Category = {
-  id: string;
-  name: string;
-};
-
-export type WatchlistItem = {
-  id: string;
-  userId: string;
-  videoId: string;
-  addedAt: Date;
-  watched?: boolean;
+  voteCount: number;
 };
 
 export type WatchHistory = {
-  id: string;
-  userId: string;
-  videoId: string;
+  videoId: number;
   watchedAt: Date;
-  progressTime: number; 
+  progressTime: number;
   completed: boolean;
 };
 
@@ -52,4 +40,9 @@ export type AuthContextType = {
   register: (username: string, email: string, password: string) => Promise<boolean>;
   logout: () => void;
   isAuthenticated: boolean;
+  addToWatchlist: (videoId: number) => void;
+  removeFromWatchlist: (videoId: number) => void;
+  isInWatchlist: (videoId: number) => boolean;
+  addToHistory: (videoId: number, progressTime: number, completed: boolean) => void;
+  getWatchHistory: () => WatchHistory[];
 };
