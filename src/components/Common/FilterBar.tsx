@@ -1,7 +1,6 @@
 import React from 'react';
-import type{ VideoType } from '../../types';
+import { VideoType } from '../../types';
 import { categories } from '../../data/mockData';
-import './FilterBar.css';
 
 interface FilterBarProps {
   selectedCategory: string;

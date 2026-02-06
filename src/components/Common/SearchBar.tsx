@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import type{ Video } from '../../types';
+import React, { useState, useMemo } from 'react';
+import type { Video } from '../../types';
 import './SearchBar.css';
 
 interface SearchBarProps {
@@ -9,21 +9,17 @@ interface SearchBarProps {
 
 const SearchBar: React.FC<SearchBarProps> = ({ videos, onSearch }) => {
   const [searchTerm, setSearchTerm] = useState('');
-  const [suggestions, setSuggestions] = useState<Video[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
 
-  useEffect(() => {
-    if (searchTerm.trim()) {
-      const filtered = videos.filter(video =>
+  const suggestions = useMemo(() => {
+    if (!searchTerm.trim()) return [];
+
+    return videos
+      .filter(video =>
         video.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
         video.category.toLowerCase().includes(searchTerm.toLowerCase())
-      ).slice(0, 5);
-      setSuggestions(filtered);
-      setShowSuggestions(true);
-    } else {
-      setSuggestions([]);
-      setShowSuggestions(false);
-    }
+      )
+      .slice(0, 5);
   }, [searchTerm, videos]);
 
   const handleSearch = (e: React.FormEvent) => {
@@ -44,15 +40,16 @@ const SearchBar: React.FC<SearchBarProps> = ({ videos, onSearch }) => {
         <input
           type="text"
           value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
+          onChange={(e) => {
+            setSearchTerm(e.target.value);
+            setShowSuggestions(true);
+          }}
           placeholder="Rechercher un film, série..."
           className="search-input"
         />
-        <button type="submit" className="search-button">
-          🔍
-        </button>
+        <button type="submit" className="search-button">🔍</button>
       </form>
-      
+
       {showSuggestions && suggestions.length > 0 && (
         <div className="suggestions-dropdown">
           {suggestions.map(video => (
@@ -61,7 +58,11 @@ const SearchBar: React.FC<SearchBarProps> = ({ videos, onSearch }) => {
               className="suggestion-item"
               onClick={() => handleSuggestionClick(video)}
             >
-              <img src={video.thumbnailUrl} alt={video.title} className="suggestion-thumbnail" />
+              <img
+                src={video.thumbnailUrl}
+                alt={video.title}
+                className="suggestion-thumbnail"
+              />
               <div className="suggestion-info">
                 <div className="suggestion-title">{video.title}</div>
                 <div className="suggestion-meta">

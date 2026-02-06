@@ -1,7 +1,6 @@
 import React from 'react';
-import type { Video } from '../../types';
+import { Video } from '../../types';
 import { Link } from 'react-router-dom';
-import './VideoCard.css';
 
 interface VideoCardProps {
   video: Video;

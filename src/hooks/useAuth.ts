@@ -1,5 +1,6 @@
 import { useContext } from 'react';
 import { AuthContext } from './AuthContext';
+import { AuthProvider } from './AuthProvider';
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
@@ -7,4 +8,6 @@ export const useAuth = () => {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
+  
 };
+export { AuthProvider };
