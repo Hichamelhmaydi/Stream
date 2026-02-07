@@ -1,102 +1,120 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
 import VideoGrid from '../components/Video/VideoGrid';
 import SearchBar from '../components/Common/SearchBar';
-import FilterBar from '../components/Common/FilterBar';
 import { useVideos } from '../hooks/useVideos';
-import { useAuth } from '../hooks/useAuth';
-import './HomePage.css';
+import { tmdbService } from '../api/tmdb';
+import { Video } from '../types';
 
 const HomePage: React.FC = () => {
-  const {
-    videos,
-    searchTerm,
-    setSearchTerm,
-    selectedCategory,
-    setSelectedCategory,
-    selectedType,
-    setSelectedType,
-    sortBy,
-    setSortBy,
-    allVideos
-  } = useVideos();
+  const { videos, loading, error, searchTerm, setSearchTerm } = useVideos();
+  const [featuredVideo, setFeaturedVideo] = useState<Video | null>(null);
 
-  const { isAuthenticated } = useAuth();
+  useEffect(() => {
+    const loadFeaturedVideo = async () => {
+      try {
+        const movies = await tmdbService.getPopularMovies(1);
+        if (movies.length > 0) {
+          const movie = movies[0];
+          setFeaturedVideo({
+            id: movie.id,
+            title: movie.title,
+            description: movie.overview,
+            thumbnailUrl: tmdbService.getImageUrl(movie.backdrop_path, 'w1280'),
+            backdropUrl: tmdbService.getImageUrl(movie.backdrop_path, 'w1280'),
+            trailerUrl: tmdbService.getTrailerUrl(movie.videos?.results || []),
+            duration: movie.runtime || 120,
+            releaseYear: new Date(movie.release_date).getFullYear(),
+            type: 'movie',
+            genres: movie.genres?.map(g => g.name) || [],
+            rating: movie.vote_average,
+            director: movie.credits?.crew.find(c => c.job === 'Director')?.name || 'Inconnu',
+            cast: movie.credits?.cast.slice(0, 5).map(c => c.name) || [],
+            voteCount: movie.vote_count,
+          });
+        }
+      } catch (err) {
+        console.error('Error loading featured video:', err);
+      }
+    };
 
-  const featuredVideos = allVideos
-    .sort((a, b) => (b.views || 0) - (a.views || 0))
-    .slice(0, 3);
+    loadFeaturedVideo();
+  }, []);
+
+  if (loading && videos.length === 0) {
+    return (
+      <div className="loading-container">
+        <div className="spinner"></div>
+        <p>Chargement des vidéos...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="error-container">
+        <h2>Erreur</h2>
+        <p>{error}</p>
+        <button onClick={() => window.location.reload()}>Réessayer</button>
+      </div>
+    );
+  }
 
   return (
     <div className="home-page">
-      <section className="hero">
-        <div className="hero-content">
-          <h1>Bienvenue sur StreamFlix</h1>
-          <p>Découvrez des milliers de films, séries et documentaires</p>
-          {!isAuthenticated && (
-            <div className="hero-actions">
-              <Link to="/register" className="btn btn-primary btn-large">
-                Commencer gratuitement
-              </Link>
-              <Link to="/login" className="btn btn-outline btn-large">
-                Se connecter
-              </Link>
+      {featuredVideo && !searchTerm && (
+        <section className="hero-section">
+          <div 
+            className="hero-background"
+            style={{ backgroundImage: `url(${featuredVideo.backdropUrl})` }}
+          >
+            <div className="hero-overlay">
+              <div className="hero-content">
+                <h1 className="hero-title">{featuredVideo.title}</h1>
+                <p className="hero-description">
+                  {featuredVideo.description.substring(0, 150)}...
+                </p>
+                <div className="hero-actions">
+                  <button className="btn btn-primary btn-large">
+                    ▶ Regarder
+                  </button>
+                  <button className="btn btn-outline btn-large">
+                    + Ma liste
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section className="search-section">
+        <div className="container">
+            <SearchBar videos={videos} onSearch={setSearchTerm} />
+        </div>
+      </section>
+
+      <section className="videos-section">
+        <div className="container">
+          <div className="section-header">
+            <h2>
+              {searchTerm 
+                ? `Résultats pour "${searchTerm}"` 
+                : 'Populaire sur StreamFlix'}
+            </h2>
+            {videos.length > 0 && (
+              <p className="results-count">{videos.length} résultat(s)</p>
+            )}
+          </div>
+          
+          {videos.length > 0 ? (
+            <VideoGrid videos={videos} />
+          ) : (
+            <div className="no-results">
+              <h3>Aucun résultat trouvé</h3>
+              <p>Essayez de modifier vos critères de recherche</p>
             </div>
           )}
         </div>
-      </section>
-
-      <section className="featured-section">
-        <h2>Contenu populaire</h2>
-        <div className="featured-videos">
-          {featuredVideos.map(video => (
-            <div key={video.id} className="featured-video">
-              <Link to={`/video/${video.id}`}>
-                <img src={video.thumbnailUrl} alt={video.title} />
-                <div className="featured-overlay">
-                  <h3>{video.title}</h3>
-                  <p>{video.description}</p>
-                </div>
-              </Link>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="catalog-section">
-        <div className="section-header">
-          <h2>Catalogue complet</h2>
-          <div className="controls">
-            <SearchBar videos={allVideos} onSearch={setSearchTerm} />
-          </div>
-        </div>
-
-        <FilterBar
-          selectedCategory={selectedCategory}
-          selectedType={selectedType}
-          sortBy={sortBy}
-          onCategoryChange={setSelectedCategory}
-          onTypeChange={setSelectedType}
-          onSortChange={setSortBy}
-        />
-
-        <VideoGrid videos={videos} />
-
-        {videos.length === 0 && (
-          <div className="no-results">
-            <p>Aucun résultat trouvé pour "{searchTerm}"</p>
-            <button
-              onClick={() => {
-                setSearchTerm('');
-                setSelectedCategory('');
-                setSelectedType('');
-              }}
-              className="btn btn-primary"
-            >
-              Réinitialiser la recherche
-            </button>
-          </div>
-        )}
       </section>
     </div>
   );

@@ -1,168 +1,197 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
 import { useVideos } from '../hooks/useVideos';
-import { useWatchlist } from '../hooks/useWatchlist';
-import { useAuth } from '../hooks/useAuth';
 import VideoPlayer from '../components/Video/VideoPlayer';
 import VideoCard from '../components/Video/VideoCard';
-import './VideoPage.css';
+import { Video } from '../types';
+import { tmdbService } from '../api/tmdb';
 
 const VideoPage: React.FC = () => {
-  const { id } = useParams<{ id: string }>();
+  const { id, type } = useParams<{ id: string; type: string }>();
   const navigate = useNavigate();
-  const { getVideoById, getSimilarVideos } = useVideos();
-  const { addToWatchlist, removeFromWatchlist, isInWatchlist, addToHistory } = useWatchlist();
-  const { isAuthenticated } = useAuth();
-  const [rating, setRating] = useState<number>(0);
-  const [userRating, setUserRating] = useState<number>(0);
-
-  const video = id ? getVideoById(id) : null;
-
-  useEffect(() => {
-    if (!video) {
-      navigate('/');
-    }
-  }, [video, navigate]);
+  const { addToWatchlist, removeFromWatchlist, isInWatchlist, addToHistory, isAuthenticated } = useAuth();
+  const { videos, loadVideoDetails } = useVideos();
+  
+  const [video, setVideo] = useState<Video | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [similarVideos, setSimilarVideos] = useState<Video[]>([]);
+  const [userRating, setUserRating] = useState(0);
 
   useEffect(() => {
-    if (video && isAuthenticated) {
-      addToHistory(video.id, 0, false);
-    }
-  }, [video, isAuthenticated, addToHistory]);
+    const loadVideo = async () => {
+      if (!id || !type) {
+        navigate('/');
+        return;
+      }
 
-  if (!video) {
-    return <div className="loading">Chargement...</div>;
+      setLoading(true);
+      try {
+        const videoDetails = await loadVideoDetails(parseInt(id), type as any);
+        if (videoDetails) {
+          setVideo(videoDetails);
+          
+          const similar = videos
+            .filter(v => v.id !== videoDetails.id && v.genres.some(g => videoDetails.genres.includes(g)))
+            .slice(0, 4);
+          setSimilarVideos(similar);
+
+          if (isAuthenticated) {
+            addToHistory(videoDetails.id, 0, false);
+          }
+        } else {
+          navigate('/');
+        }
+      } catch (error) {
+        console.error('Error loading video:', error);
+        navigate('/');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadVideo();
+  }, [id, type, navigate, loadVideoDetails, videos, addToHistory, isAuthenticated]);
+
+  const handleWatchlistClick = () => {
+    if (!video || !isAuthenticated) {
+      alert('Veuillez vous connecter pour gérer votre liste');
+      return;
+    }
+
+    if (isInWatchlist(video.id)) {
+      removeFromWatchlist(video.id);
+    } else {
+      addToWatchlist(video.id);
+    }
+  };
+
+  const handleRating = (rating: number) => {
+    if (!isAuthenticated) {
+      alert('Veuillez vous connecter pour noter');
+      return;
+    }
+    setUserRating(rating);
+    console.log(`Note attribuée: ${rating}/10`);
+  };
+
+  if (loading) {
+    return (
+      <div className="loading-container">
+        <div className="spinner"></div>
+        <p>Chargement de la vidéo...</p>
+      </div>
+    );
   }
 
-  const similarVideos = getSimilarVideos(video);
-
-  const handleAddToWatchlist = () => {
-    if (!isAuthenticated) {
-      navigate('/login');
-      return;
-    }
-    addToWatchlist(video.id);
-  };
-
-  const handleRemoveFromWatchlist = () => {
-    removeFromWatchlist(video.id);
-  };
-
-  const handleRating = (newRating: number) => {
-    if (!isAuthenticated) {
-      navigate('/login');
-      return;
-    }
-    setUserRating(newRating);
-    console.log(`User rated ${video.title}: ${newRating} stars`);
-  };
-
-  const formatDuration = (minutes: number) => {
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    return hours > 0 ? `${hours}h ${mins}min` : `${mins}min`;
-  };
+  if (!video) {
+    return (
+      <div className="error-container">
+        <h2>Vidéo non trouvée</h2>
+        <button onClick={() => navigate('/')}>Retour à l'accueil</button>
+      </div>
+    );
+  }
 
   return (
     <div className="video-page">
-      <div className="video-container">
-        <div className="video-player-section">
-          <h1 className="video-title">{video.title}</h1>
+      <section className="video-hero">
+        {video.trailerUrl ? (
           <VideoPlayer url={video.trailerUrl} />
-        </div>
-
-        <div className="video-info-section">
-          <div className="video-meta">
-            <div className="meta-item">
-              <span className="meta-label">Année:</span>
-              <span className="meta-value">{video.releaseYear}</span>
-            </div>
-            <div className="meta-item">
-              <span className="meta-label">Durée:</span>
-              <span className="meta-value">{formatDuration(video.duration)}</span>
-            </div>
-            <div className="meta-item">
-              <span className="meta-label">Type:</span>
-              <span className="meta-value">{video.type}</span>
-            </div>
-            <div className="meta-item">
-              <span className="meta-label">Catégorie:</span>
-              <span className="meta-value">{video.category}</span>
-            </div>
-            <div className="meta-item">
-              <span className="meta-label">Note:</span>
-              <span className="meta-value rating">⭐ {video.rating.toFixed(1)}</span>
-            </div>
+        ) : (
+          <div className="video-hero-image">
+            <img src={video.backdropUrl} alt={video.title} />
           </div>
+        )}
+      </section>
 
-          <div className="video-description">
-            <h3>Synopsis</h3>
-            <p>{video.description}</p>
-          </div>
-
-          <div className="video-cast">
-            <h3>Distribution</h3>
-            <div className="cast-list">
-              {video.cast.map((actor, index) => (
-                <span key={index} className="cast-member">{actor}</span>
-              ))}
+      <section className="video-info-section">
+        <div className="container">
+          <div className="video-header">
+            <h1 className="video-title">{video.title}</h1>
+            <div className="video-meta">
+              <span className="video-year">{video.releaseYear}</span>
+              <span className="video-rating">⭐ {video.rating.toFixed(1)}/10</span>
+              <span className="video-duration">{video.duration} min</span>
+              <span className="video-type">
+                {video.type === 'movie' ? '🎬 Film' : '📺 Série'}
+              </span>
             </div>
-          </div>
-
-          <div className="video-director">
-            <h3>Réalisateur</h3>
-            <p>{video.director}</p>
           </div>
 
           <div className="video-actions">
-            {isInWatchlist(video.id) ? (
-              <button
-                onClick={handleRemoveFromWatchlist}
-                className="btn btn-secondary"
-              >
-                Retirer de ma liste
-              </button>
-            ) : (
-              <button
-                onClick={handleAddToWatchlist}
-                className="btn btn-primary"
-              >
-                Ajouter à ma liste
-              </button>
-            )}
-
-            <div className="rating-section">
+            <button
+              onClick={handleWatchlistClick}
+              className={`btn ${isInWatchlist(video.id) ? 'btn-secondary' : 'btn-primary'}`}
+            >
+              {isInWatchlist(video.id) ? 'Retirer de ma liste' : 'Ajouter à ma liste'}
+            </button>
+            
+            <div className="rating-widget">
               <h4>Votre note:</h4>
-              <div className="star-rating">
-                {[1, 2, 3, 4, 5].map((star) => (
+              <div className="stars">
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((star) => (
                   <button
                     key={star}
                     onClick={() => handleRating(star)}
-                    className={`star ${star <= userRating ? 'filled' : ''}`}
+                    className={`star ${star <= userRating ? 'active' : ''}`}
                   >
                     ★
                   </button>
                 ))}
               </div>
+              <span className="current-rating">{userRating}/10</span>
+            </div>
+          </div>
+
+          <div className="video-details-grid">
+            <div className="video-description">
+              <h3>Synopsis</h3>
+              <p>{video.description}</p>
+            </div>
+
+            <div className="video-cast">
+              <h3>Distribution</h3>
+              <div className="cast-list">
+                {video.cast.map((actor, index) => (
+                  <div key={index} className="cast-member">
+                    {actor}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="video-genres">
+              <h3>Genres</h3>
+              <div className="genres-list">
+                {video.genres.map((genre, index) => (
+                  <span key={index} className="genre-tag">
+                    {genre}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="video-director">
+              <h3>Réalisateur</h3>
+              <p>{video.director}</p>
             </div>
           </div>
         </div>
+      </section>
 
-        {similarVideos.length > 0 && (
-          <div className="similar-videos">
+      {similarVideos.length > 0 && (
+        <section className="similar-videos-section">
+          <div className="container">
             <h2>Contenus similaires</h2>
             <div className="similar-videos-grid">
               {similarVideos.map(similarVideo => (
-                <VideoCard
-                  key={similarVideo.id}
-                  video={similarVideo}
-                  showActions={false}
-                />
+                <VideoCard key={similarVideo.id} video={similarVideo} />
               ))}
             </div>
           </div>
-        )}
-      </div>
+        </section>
+      )}
     </div>
   );
 };

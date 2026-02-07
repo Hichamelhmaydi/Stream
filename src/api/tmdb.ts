@@ -63,12 +63,13 @@ export interface TMDBTVShow {
 }
 
 export const tmdbService = {
-  async getPopularMovies(page: number = 1) {
-    const response = await tmdbApi.get('/movie/popular', {
-      params: { page },
-    });
-    return response.data.results;
-  },
+async getPopularMovies(page: number = 1): Promise<TMDBMovie[]> {
+  const response = await tmdbApi.get('/movie/popular', {
+    params: { page },
+  });
+  return response.data.results;
+},
+
 
   async getPopularTVShows(page: number = 1) {
     const response = await tmdbApi.get('/tv/popular', {
@@ -77,14 +78,14 @@ export const tmdbService = {
     return response.data.results;
   },
 
-  async getNowPlayingMovies(page: number = 1) {
+  async getNowPlayingMovies(page: number = 1): Promise<TMDBMovie[]> {
     const response = await tmdbApi.get('/movie/now_playing', {
       params: { page },
     });
     return response.data.results;
   },
 
-  async searchMulti(query: string, page: number = 1) {
+  async searchMulti(query: string, page: number = 1): Promise<any[]> {
     const response = await tmdbApi.get('/search/multi', {
       params: { query, page },
     });

@@ -1,7 +1,6 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../../hooks/useAuth';
-import { getInitials } from '../../utils/validation';
+import { useAuth } from '../../contexts/AuthContext';
 
 const Header: React.FC = () => {
   const { user, logout, isAuthenticated } = useAuth();
@@ -29,7 +28,7 @@ const Header: React.FC = () => {
           {isAuthenticated ? (
             <div className="user-menu">
               <div className="user-avatar">
-                {getInitials(user?.username || '')}
+                {user?.username?.charAt(0).toUpperCase() || 'U'}
               </div>
               <div className="dropdown">
                 <Link to="/profile" className="dropdown-item">Profil</Link>
