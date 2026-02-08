@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import React, { createContext, useState, useContext, useEffect, useCallback } from 'react';
 import { User, AuthContextType, WatchHistory } from '../types';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 
@@ -25,16 +25,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     setIsAuthenticated(!!currentUser);
   }, [currentUser]);
 
-  const login = async (email: string, password: string): Promise<boolean> => {
+  const login = useCallback(async (email: string, password: string): Promise<boolean> => {
     const user = users.find(u => u.email === email && u.password === password);
     if (user) {
       setCurrentUser(user);
       return true;
     }
     return false;
-  };
+  }, [users, setCurrentUser]);
 
-  const register = async (username: string, email: string, password: string): Promise<boolean> => {
+  const register = useCallback(async (username: string, email: string, password: string): Promise<boolean> => {
     const userExists = users.some(u => u.email === email);
     if (userExists) {
       return false;
@@ -44,7 +44,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       id: Date.now().toString(),
       username,
       email,
-      password, 
+      password,
       createdAt: new Date(),
       watchlist: [],
       watchHistory: [],
@@ -53,13 +53,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     setUsers([...users, newUser]);
     setCurrentUser(newUser);
     return true;
-  };
+  }, [users, setUsers, setCurrentUser]);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     setCurrentUser(null);
-  };
+  }, [setCurrentUser]);
 
-  const addToWatchlist = (videoId: number) => {
+  const addToWatchlist = useCallback((videoId: number) => {
     if (!currentUser) return;
     
     const updatedUser = {
@@ -70,10 +70,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     };
     
     setCurrentUser(updatedUser);
-    updateUserInStorage(updatedUser);
-  };
+    
+    const updatedUsers = users.map(u => 
+      u.id === updatedUser.id ? updatedUser : u
+    );
+    setUsers(updatedUsers);
+  }, [currentUser, users, setCurrentUser, setUsers]);
 
-  const removeFromWatchlist = (videoId: number) => {
+  const removeFromWatchlist = useCallback((videoId: number) => {
     if (!currentUser) return;
     
     const updatedUser = {
@@ -82,15 +86,19 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     };
     
     setCurrentUser(updatedUser);
-    updateUserInStorage(updatedUser);
-  };
+    
+    const updatedUsers = users.map(u => 
+      u.id === updatedUser.id ? updatedUser : u
+    );
+    setUsers(updatedUsers);
+  }, [currentUser, users, setCurrentUser, setUsers]);
 
-  const isInWatchlist = (videoId: number): boolean => {
+  const isInWatchlist = useCallback((videoId: number): boolean => {
     if (!currentUser) return false;
     return currentUser.watchlist.includes(videoId.toString());
-  };
+  }, [currentUser]);
 
-  const addToHistory = (videoId: number, progressTime: number, completed: boolean = false) => {
+  const addToHistory = useCallback((videoId: number, progressTime: number, completed: boolean = false) => {
     if (!currentUser) return;
     
     const newHistory: WatchHistory = {
@@ -106,20 +114,17 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     };
     
     setCurrentUser(updatedUser);
-    updateUserInStorage(updatedUser);
-  };
-
-  const getWatchHistory = (): WatchHistory[] => {
-    if (!currentUser) return [];
-    return currentUser.watchHistory;
-  };
-
-  const updateUserInStorage = (updatedUser: User) => {
+    
     const updatedUsers = users.map(u => 
       u.id === updatedUser.id ? updatedUser : u
     );
     setUsers(updatedUsers);
-  };
+  }, [currentUser, users, setCurrentUser, setUsers]);
+
+  const getWatchHistory = useCallback((): WatchHistory[] => {
+    if (!currentUser) return [];
+    return currentUser.watchHistory;
+  }, [currentUser]);
 
   const value: AuthContextType = {
     user: currentUser,
