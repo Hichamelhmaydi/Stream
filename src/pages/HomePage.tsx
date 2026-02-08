@@ -2,12 +2,14 @@ import React, { useEffect, useState } from 'react';
 import VideoGrid from '../components/Video/VideoGrid';
 import SearchBar from '../components/Common/SearchBar';
 import { useVideos } from '../hooks/useVideos';
-import { tmdbService } from '../api/tmdb';
+import { tmdbService, TMDBMovie, TMDBTVShow } from '../api/tmdb';
 import { Video } from '../types';
+import { useNavigate } from 'react-router-dom'; 
 
 const HomePage: React.FC = () => {
   const { videos, loading, error, searchTerm, setSearchTerm } = useVideos();
   const [featuredVideo, setFeaturedVideo] = useState<Video | null>(null);
+  const navigate = useNavigate(); 
 
   useEffect(() => {
     const loadFeaturedVideo = async () => {
@@ -39,6 +41,18 @@ const HomePage: React.FC = () => {
 
     loadFeaturedVideo();
   }, []);
+
+  const handleWatchTrailer = () => {
+    if (featuredVideo) {
+      navigate(`/video/${featuredVideo.type}/${featuredVideo.id}`);
+    }
+  };
+
+  const handleAddToList = () => {
+    if (featuredVideo) {
+      alert(`"${featuredVideo.title}" ajouté à votre liste!`);
+    }
+  };
 
   if (loading && videos.length === 0) {
     return (
@@ -74,10 +88,16 @@ const HomePage: React.FC = () => {
                   {featuredVideo.description.substring(0, 150)}...
                 </p>
                 <div className="hero-actions">
-                  <button className="btn btn-primary btn-large">
+                  <button 
+                    className="btn btn-primary btn-large"
+                    onClick={handleWatchTrailer} 
+                  >
                     ▶ Regarder
                   </button>
-                  <button className="btn btn-outline btn-large">
+                  <button 
+                    className="btn btn-outline btn-large"
+                    onClick={handleAddToList} 
+                  >
                     + Ma liste
                   </button>
                 </div>
@@ -89,7 +109,7 @@ const HomePage: React.FC = () => {
 
       <section className="search-section">
         <div className="container">
-            <SearchBar videos={videos} onSearch={setSearchTerm} />
+          <SearchBar value={searchTerm} onChange={setSearchTerm} />
         </div>
       </section>
 

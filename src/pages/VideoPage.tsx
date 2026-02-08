@@ -1,22 +1,23 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { useVideos } from '../hooks/useVideos';
 import VideoPlayer from '../components/Video/VideoPlayer';
 import VideoCard from '../components/Video/VideoCard';
-import { Video } from '../types';
-import { tmdbService } from '../api/tmdb';
+import { Video, VideoType } from '../types';
+import { tmdbService, TMDBMovie, TMDBTVShow } from '../api/tmdb';
 
 const VideoPage: React.FC = () => {
   const { id, type } = useParams<{ id: string; type: string }>();
   const navigate = useNavigate();
   const { addToWatchlist, removeFromWatchlist, isInWatchlist, addToHistory, isAuthenticated } = useAuth();
-  const { videos, loadVideoDetails } = useVideos();
   
   const [video, setVideo] = useState<Video | null>(null);
   const [loading, setLoading] = useState(true);
   const [similarVideos, setSimilarVideos] = useState<Video[]>([]);
   const [userRating, setUserRating] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  
+  const isHistoryAdded = useRef(false);
 
   useEffect(() => {
     const loadVideo = async () => {
@@ -26,32 +27,106 @@ const VideoPage: React.FC = () => {
       }
 
       setLoading(true);
+      setError(null);
+      isHistoryAdded.current = false; 
+      
       try {
-        const videoDetails = await loadVideoDetails(parseInt(id), type as any);
-        if (videoDetails) {
-          setVideo(videoDetails);
-          
-          const similar = videos
-            .filter(v => v.id !== videoDetails.id && v.genres.some(g => videoDetails.genres.includes(g)))
-            .slice(0, 4);
-          setSimilarVideos(similar);
-
-          if (isAuthenticated) {
-            addToHistory(videoDetails.id, 0, false);
-          }
+        console.log(`Chargement des détails pour ID: ${id}, Type: ${type}`);
+        
+        let videoData: Video;
+        if (type === 'movie') {
+          const movie: TMDBMovie = await tmdbService.getMovieDetails(parseInt(id));
+          videoData = {
+            id: movie.id,
+            title: movie.title,
+            description: movie.overview,
+            thumbnailUrl: tmdbService.getImageUrl(movie.poster_path, 'w500'),
+            backdropUrl: tmdbService.getImageUrl(movie.backdrop_path, 'w1280'),
+            trailerUrl: tmdbService.getTrailerUrl(movie.videos?.results || []),
+            duration: movie.runtime || 120,
+            releaseYear: new Date(movie.release_date).getFullYear(),
+            type: 'movie' as VideoType,
+            genres: movie.genres?.map((g: { id: number; name: string }) => g.name) || [],
+            rating: movie.vote_average,
+            director: movie.credits?.crew.find((c: { job: string; name: string }) => c.job === 'Director')?.name || 'Inconnu',
+            cast: movie.credits?.cast.slice(0, 5).map((c: { name: string }) => c.name) || [],
+            voteCount: movie.vote_count,
+          };
+        } else if (type === 'tv') {
+          const tvShow: TMDBTVShow = await tmdbService.getTVShowDetails(parseInt(id));
+          videoData = {
+            id: tvShow.id,
+            title: tvShow.name,
+            description: tvShow.overview,
+            thumbnailUrl: tmdbService.getImageUrl(tvShow.poster_path, 'w500'),
+            backdropUrl: tmdbService.getImageUrl(tvShow.backdrop_path, 'w1280'),
+            trailerUrl: tmdbService.getTrailerUrl(tvShow.videos?.results || []),
+            duration: tvShow.episode_run_time?.[0] || 45,
+            releaseYear: new Date(tvShow.first_air_date).getFullYear(),
+            type: 'tv' as VideoType,
+            genres: tvShow.genres?.map((g: { id: number; name: string }) => g.name) || [],
+            rating: tvShow.vote_average,
+            director: tvShow.credits?.crew.find((c: { job: string; name: string }) => c.job === 'Creator')?.name || 'Inconnu',
+            cast: tvShow.credits?.cast.slice(0, 5).map((c: { name: string }) => c.name) || [],
+            voteCount: tvShow.vote_count,
+          };
         } else {
-          navigate('/');
+          throw new Error('Type de vidéo non supporté');
         }
-      } catch (error) {
-        console.error('Error loading video:', error);
-        navigate('/');
+
+        setVideo(videoData);
+        
+        try {
+          const similarResults = await tmdbService.searchMulti(videoData.title.split(' ')[0], 1);
+          const similar: Video[] = similarResults
+            .filter((item: any) => item.id !== videoData.id)
+            .slice(0, 4)
+            .map((item: any) => {
+              const videoType: VideoType = item.media_type === 'movie' ? 'movie' : 'tv';
+              
+              return {
+                id: item.id,
+                title: item.title || item.name,
+                description: item.overview,
+                thumbnailUrl: tmdbService.getImageUrl(item.poster_path, 'w500'),
+                backdropUrl: tmdbService.getImageUrl(item.backdrop_path, 'w1280'),
+                trailerUrl: null,
+                duration: 120,
+                releaseYear: item.release_date 
+                  ? new Date(item.release_date).getFullYear() 
+                  : item.first_air_date 
+                    ? new Date(item.first_air_date).getFullYear() 
+                    : 2024,
+                type: videoType,
+                genres: item.genre_ids ? [] : [],
+                rating: item.vote_average,
+                director: 'Inconnu',
+                cast: [],
+                voteCount: item.vote_count,
+              };
+            });
+          setSimilarVideos(similar);
+        } catch (err) {
+          console.error('Erreur lors du chargement des vidéos similaires:', err);
+        }
+      } catch (err) {
+        console.error('Erreur détaillée:', err);
+        setError('Impossible de charger la vidéo. Vérifiez votre connexion internet.');
       } finally {
         setLoading(false);
       }
     };
 
     loadVideo();
-  }, [id, type, navigate, loadVideoDetails, videos, addToHistory, isAuthenticated]);
+  }, [id, type, navigate]);
+
+  useEffect(() => {
+    if (video && isAuthenticated && !isHistoryAdded.current) {
+      console.log('Ajout à l\'historique pour l\'utilisateur authentifié');
+      addToHistory(video.id, 0, false);
+      isHistoryAdded.current = true;
+    }
+  }, [video, isAuthenticated, addToHistory]);
 
   const handleWatchlistClick = () => {
     if (!video || !isAuthenticated) {
@@ -61,8 +136,10 @@ const VideoPage: React.FC = () => {
 
     if (isInWatchlist(video.id)) {
       removeFromWatchlist(video.id);
+      alert(`${video.title} retiré de votre liste`);
     } else {
       addToWatchlist(video.id);
+      alert(`${video.title} ajouté à votre liste`);
     }
   };
 
@@ -72,7 +149,7 @@ const VideoPage: React.FC = () => {
       return;
     }
     setUserRating(rating);
-    console.log(`Note attribuée: ${rating}/10`);
+    alert(`Merci pour votre note de ${rating}/10!`);
   };
 
   if (loading) {
@@ -84,10 +161,21 @@ const VideoPage: React.FC = () => {
     );
   }
 
+  if (error) {
+    return (
+      <div className="error-container">
+        <h2>Erreur</h2>
+        <p>{error}</p>
+        <button onClick={() => navigate('/')}>Retour à l'accueil</button>
+      </div>
+    );
+  }
+
   if (!video) {
     return (
       <div className="error-container">
         <h2>Vidéo non trouvée</h2>
+        <p>La vidéo que vous cherchez n'existe pas ou a été supprimée.</p>
         <button onClick={() => navigate('/')}>Retour à l'accueil</button>
       </div>
     );
@@ -97,10 +185,15 @@ const VideoPage: React.FC = () => {
     <div className="video-page">
       <section className="video-hero">
         {video.trailerUrl ? (
-          <VideoPlayer url={video.trailerUrl} />
+          <div className="video-player-container">
+            <VideoPlayer url={video.trailerUrl} />
+          </div>
         ) : (
           <div className="video-hero-image">
             <img src={video.backdropUrl} alt={video.title} />
+            <div className="no-trailer-message">
+              <p>Aucune bande-annonce disponible</p>
+            </div>
           </div>
         )}
       </section>
@@ -124,7 +217,7 @@ const VideoPage: React.FC = () => {
               onClick={handleWatchlistClick}
               className={`btn ${isInWatchlist(video.id) ? 'btn-secondary' : 'btn-primary'}`}
             >
-              {isInWatchlist(video.id) ? 'Retirer de ma liste' : 'Ajouter à ma liste'}
+              {isInWatchlist(video.id) ? '✓ Dans ma liste' : '+ Ma liste'}
             </button>
             
             <div className="rating-widget">
@@ -147,33 +240,41 @@ const VideoPage: React.FC = () => {
           <div className="video-details-grid">
             <div className="video-description">
               <h3>Synopsis</h3>
-              <p>{video.description}</p>
+              <p>{video.description || 'Aucune description disponible.'}</p>
             </div>
 
             <div className="video-cast">
               <h3>Distribution</h3>
               <div className="cast-list">
-                {video.cast.map((actor, index) => (
-                  <div key={index} className="cast-member">
-                    {actor}
-                  </div>
-                ))}
+                {video.cast && video.cast.length > 0 ? (
+                  video.cast.map((actor, index) => (
+                    <div key={index} className="cast-member">
+                      {actor}
+                    </div>
+                  ))
+                ) : (
+                  <p>Informations non disponibles</p>
+                )}
               </div>
             </div>
 
             <div className="video-genres">
               <h3>Genres</h3>
               <div className="genres-list">
-                {video.genres.map((genre, index) => (
-                  <span key={index} className="genre-tag">
-                    {genre}
-                  </span>
-                ))}
+                {video.genres && video.genres.length > 0 ? (
+                  video.genres.map((genre, index) => (
+                    <span key={index} className="genre-tag">
+                      {genre}
+                    </span>
+                  ))
+                ) : (
+                  <p>Aucun genre spécifié</p>
+                )}
               </div>
             </div>
 
             <div className="video-director">
-              <h3>Réalisateur</h3>
+              <h3>{video.type === 'movie' ? 'Réalisateur' : 'Créateur'}</h3>
               <p>{video.director}</p>
             </div>
           </div>
@@ -186,7 +287,9 @@ const VideoPage: React.FC = () => {
             <h2>Contenus similaires</h2>
             <div className="similar-videos-grid">
               {similarVideos.map(similarVideo => (
-                <VideoCard key={similarVideo.id} video={similarVideo} />
+                <div key={similarVideo.id} className="similar-video-card">
+                  <VideoCard video={similarVideo} />
+                </div>
               ))}
             </div>
           </div>

@@ -9,7 +9,7 @@ import './styles/globals.css';
 
 const HomePage = lazy(() => import('./pages/HomePage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
-const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage')); 
 const VideoPage = lazy(() => import('./pages/VideoPage'));
 const WatchlistPage = lazy(() => import('./pages/WatchlistPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
@@ -26,7 +26,7 @@ const App: React.FC = () => {
               <Routes>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/login" element={<LoginPage />} />
-                <Route path="/register" element={<RegisterPage />} />
+                <Route path="/register" element={<RegisterPage />} /> 
                 <Route path="/catalog" element={<CatalogPage />} />
                 <Route path="/video/:type/:id" element={<VideoPage />} />
                 <Route 
