@@ -26,13 +26,10 @@ const Header: React.FC = () => {
 
         <div className="user-actions">
           {isAuthenticated ? (
-            <div className="user-menu">
-              <div className="user-avatar">
-                {user?.username?.charAt(0).toUpperCase() || 'U'}
-              </div>
+            <div className="user-menu" >
               <div className="dropdown">
-                <Link to="/profile" className="dropdown-item">Profil</Link>
-                <button onClick={handleLogout} className="dropdown-item logout">
+                <Link to="/profile" className="dropdown-item btn btn-link text-red">Profil</Link>
+                <button onClick={handleLogout} className="dropdown-item logout btn btn-link">
                   Déconnexion
                 </button>
               </div>
